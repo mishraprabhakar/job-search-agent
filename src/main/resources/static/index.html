@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Job Search Agent</title>
+    <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,700&family=Figtree:wght@400;600&display=swap" rel="stylesheet">
+    <style>
+        :root{--bg:#e8eef8;--card:#fff;--ink:#14213d;--muted:#56627d;--line:#c9d4ea;--blue:#2246d8;--red:#e0475b;--on:#fff;color-scheme:light}
+        @media (prefers-color-scheme:dark){:root{--bg:#0f1729;--card:#182238;--ink:#e9eefb;--muted:#9fabc8;--line:#2d3a59;--blue:#8aa2ff;--red:#ff7b8c;--on:#0f1729;color-scheme:dark}}
+        *{box-sizing:border-box}
+        body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Figtree,system-ui,sans-serif}
+        main{max-width:780px;margin:auto;padding:40px 16px 80px}
+        h1,h2{font-family:Fraunces,Georgia,serif;line-height:1.1;margin:0}
+        h1{font-size:clamp(2.2rem,7vw,3.6rem);font-weight:800;letter-spacing:-.02em}
+        h2{font-size:1.35rem}
+        p{margin:8px 0}
+        .muted{color:var(--muted)}
+        .panel,article{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:20px;margin-top:20px}
+        textarea{width:100%;min-height:96px;padding:12px;font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:10px;resize:vertical}
+        .row{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px;align-items:center}
+        button,.btn{font:600 .95rem Figtree,system-ui,sans-serif;padding:10px 18px;border-radius:999px;border:1.5px solid var(--blue);background:var(--blue);color:var(--on);cursor:pointer;text-decoration:none}
+        .ghost{background:transparent;color:var(--blue)}
+        button:disabled{opacity:.5;cursor:wait}
+        :focus-visible{outline:3px solid var(--red);outline-offset:2px}
+        .stripe{height:8px;border-radius:8px;background:repeating-linear-gradient(-45deg,var(--red) 0 14px,transparent 14px 22px,var(--blue) 22px 36px,transparent 36px 44px)}
+        #status{margin-top:20px;min-height:24px}
+        #status.error{color:var(--red);font-weight:600}
+        #status.busy+.stripe{animation:move 1s linear infinite;background-size:200% 100%}
+        #status:not(.busy)+.stripe{display:none}
+        @keyframes move{to{background-position:62px 0}}
+        @media (prefers-reduced-motion:reduce){#status.busy+.stripe{animation:none}}
+        details{margin-top:14px}
+        summary{cursor:pointer;font-weight:600;color:var(--blue)}
+        .letter{margin-top:10px}
+        .letter textarea{min-height:260px;margin-top:8px}
+
+        /* elegant layer */
+        body{background:radial-gradient(1100px 480px at 50% -80px,color-mix(in srgb,var(--blue) 22%,transparent),transparent),var(--bg);min-height:100vh}
+        header{text-align:center;padding:20px 0 8px}
+        h1{font-weight:700;letter-spacing:-.025em}
+        header p{font-size:1.1rem}
+        .panel,article{border-radius:24px;padding:26px;box-shadow:0 24px 48px -32px color-mix(in srgb,var(--blue) 55%,transparent)}
+        .panel{background:color-mix(in srgb,var(--card) 82%,transparent);backdrop-filter:blur(12px)}
+        textarea{border-radius:14px;transition:border-color .2s,box-shadow .2s}
+        textarea:focus{border-color:var(--blue);box-shadow:0 0 0 4px color-mix(in srgb,var(--blue) 18%,transparent)}
+        button,.btn{transition:transform .15s,box-shadow .15s}
+        button:not(:disabled):hover,.btn:hover{transform:translateY(-2px);box-shadow:0 10px 20px -10px var(--blue)}
+        .chip{font-weight:400;font-size:.85rem;padding:5px 13px;background:transparent;color:var(--muted);border:1px solid var(--line)}
+        .head{display:flex;gap:14px;align-items:center}
+        .head p{margin:2px 0 0}
+        .mark{flex:none;width:50px;height:50px;border-radius:16px;display:grid;place-items:center;font:700 1.4rem Fraunces,Georgia,serif;background:var(--blue);color:var(--on)}
+        .tag{display:inline-block;margin:14px 8px 0 0;padding:3px 12px;border-radius:999px;background:var(--bg);color:var(--muted);font-size:.85rem;overflow-wrap:anywhere}
+        .letter textarea{font-family:Fraunces,Georgia,serif;line-height:1.7;padding:20px}
+        @media (prefers-reduced-motion:reduce){button,.btn{transition:none}}
+    </style>
+</head>
+<body>
+<main>
+    <header>
+        <h1>Find the job. Send the letter.</h1>
+        <p class="muted">Search recent openings that match your resume and get an application email for each.</p>
+    </header>
+
+    <section class="panel">
+        <label for="query"><strong>What are you looking for?</strong></label>
+        <textarea id="query">Find 3 Java developer jobs in Pune, India, posted in the last 3 days, matching my experience</textarea>
+        <div class="row" id="chips"></div>
+        <div class="row">
+            <button id="search">Search jobs</button>
+            <button id="load" class="ghost">Load resume</button>
+            <span class="muted">Ctrl or ⌘ + Enter also searches</span>
+        </div>
+    </section>
+
+    <div id="status" role="status"></div>
+    <div class="stripe"></div>
+    <div id="results"></div>
+</main>
+
+<script>
+    // Same origin when served by Spring Boot; falls back to localhost if opened as a file
+    //const API = (location.protocol === "file:" ? "http://localhost:8080" : "") + "/api/v1";
+    const API = "http://localhost:8080/api/v1";
+    const $ = id => document.getElementById(id);
+
+    function el(tag, text, cls) {
+        const node = document.createElement(tag);
+        if (text) node.textContent = text;   // textContent keeps job text from running as HTML
+        if (cls) node.className = cls;
+        return node;
+    }
+
+    function setStatus(message, state = "") {
+        $("status").textContent = message;
+        $("status").className = state;
+    }
+
+    async function call(path, options) {
+        const res = await fetch(API + path, { method: "POST", ...options });
+        if (!res.ok) throw new Error(`The server returned ${res.status}. Check the Spring Boot logs.`);
+        return res;
+    }
+
+    async function run(message, task) {
+        $("search").disabled = $("load").disabled = true;
+        setStatus(message, "busy");
+        try {
+            await task();
+        } catch (e) {
+            setStatus(e instanceof TypeError ? "Can’t reach the API. Is Spring Boot running?" : e.message, "error");
+        } finally {
+            $("search").disabled = $("load").disabled = false;
+        }
+    }
+
+    $("load").onclick = () => run("Loading your resume…", async () => {
+        await call("/load-resume");
+        setStatus("Resume loaded.");
+    });
+
+    function search() {
+        const query = $("query").value.trim();
+        if ($("search").disabled) return;
+        if (!query) return setStatus("Type what you’re looking for first.", "error");
+        $("results").replaceChildren();
+        run("Searching jobs and writing emails. This can take a minute…", async () => {
+            const res = await call("/query", {
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ query })
+            });
+            const data = await res.json();
+            const jobs = data.jobs || [];
+            $("results").replaceChildren(...jobs.map(card));
+            setStatus(data.note || (jobs.length
+                ? `Found ${jobs.length} ${jobs.length === 1 ? "job" : "jobs"}.`
+                : "No jobs found. Try a wider date range or another location."));
+        });
+    }
+
+    for (const role of ["Java developer", "Spring Boot developer", "Backend engineer"]) {
+        const chip = el("button", role, "chip");
+        chip.onclick = () => {
+            $("query").value = `Find 3 ${role} jobs in Pune, India, posted in the last 3 days, matching my experience`;
+            $("query").focus();
+        };
+        $("chips").append(chip);
+    }
+
+    $("search").onclick = search;
+    $("query").onkeydown = e => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) search(); };
+
+    function card(job) {
+        const box = el("article");
+        const head = el("div", "", "head");
+        const title = el("div");
+        title.append(el("h2", job.jobTitle || "Untitled role"), el("p", job.companyName || "Company not listed", "muted"));
+        head.append(el("div", (job.companyName || "?").trim().charAt(0).toUpperCase(), "mark"), title);
+        box.append(head,
+            el("span", "Posted: " + (job.postDate || "date not listed"), "tag"),
+            el("span", "Contact: " + (job.email || "no email in the listing"), "tag"));
+        if (job.whyItMatches) box.append(el("p", job.whyItMatches));
+
+        if (/^https?:\/\//i.test(job.applyLink || "")) {
+            const link = el("a", "Open job listing", "btn ghost");
+            link.href = job.applyLink;
+            link.target = "_blank";
+            link.rel = "noopener noreferrer";
+            const row = el("div", "", "row");
+            row.append(link);
+            box.append(row);
+        }
+
+        if (job.emailDraft) box.append(letter(job));
+        return box;
+    }
+
+    function letter(job) {
+        const details = el("details");
+        const inner = el("div", "", "letter");
+        const text = el("textarea");
+        text.value = job.emailDraft;
+        text.setAttribute("aria-label", "Email draft");
+
+        const copy = el("button", "Copy email");
+        copy.onclick = async () => {
+            try {
+                await navigator.clipboard.writeText(text.value);
+                copy.textContent = "Copied";
+            } catch {
+                text.select();
+                copy.textContent = "Press Ctrl or ⌘ + C";
+            }
+            setTimeout(() => copy.textContent = "Copy email", 2000);
+        };
+
+        const open = el("button", "Open in mail app", "ghost");
+        open.onclick = () => {
+            const match = text.value.match(/^\W*Subject:\s*(.*)$/im);
+            const subject = (match ? match[1] : "Application for " + (job.jobTitle || "the role")).replace(/\*+/g, "").trim();
+            const body = text.value.replace(match ? match[0] : "", "").trim();
+            location.href = `mailto:${encodeURIComponent(job.email || "").replace("%40", "@")}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+        };
+
+        const row = el("div", "", "row");
+        row.append(copy, open);
+        inner.append(el("div", "", "stripe"), text, row, el("p", "Attach your resume before sending.", "muted"));
+        details.append(el("summary", "Email draft"), inner);
+        return details;
+    }
+</script>
+</body>
+</html>
